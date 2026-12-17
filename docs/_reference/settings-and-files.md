@@ -378,6 +378,6 @@ existing destination. Completed exports remain where you chose to save them.
 
 ## ZapFast Plus exports
 
-From 0.27.1, setting a backup password protects the database and all included media. Transfers always require a password. ZIP entry names, sizes and manifest metadata remain visible. Earlier exports may expose media. Create new exports to replace them. Ordinary media is readable on disk after restoration.
+From 0.27.2, setting a backup password protects the database and all included media. Transfers always require a password. ZIP entry names, sizes and manifest metadata remain visible. Earlier exports may expose media. Create new exports to replace them. Ordinary media is readable on disk after restoration.
 
 New View-Once downloads use a separate OS keyring key per account cache. They are limited to 128 MiB and excluded from passwordless backups. Clearing old media removes earlier cached copies. Files saved explicitly outside the cache remain readable.
