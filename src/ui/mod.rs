@@ -1381,7 +1381,7 @@ mod idle_tests {
         let ctx = egui::Context::default();
         theme::install(&ctx);
         for width in [1180., 750., 620., 900.] {
-            let _ = ctx.run_ui(
+            let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -1391,6 +1391,7 @@ mod idle_tests {
                 },
                 |ui| show(&mut app, ui),
             );
+            output.textures_delta.clear();
             let pill = ctx
                 .data(|d| d.get_temp::<egui::Rect>(conversation::composer_pill_id()))
                 .unwrap();
