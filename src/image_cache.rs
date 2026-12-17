@@ -210,7 +210,7 @@ impl egui::load::ImageLoader for BoundedImageLoader {
     }
 }
 
-/// Installs [`BoundedImageLoader`] so static raster images are always bounded
+/// Installs `BoundedImageLoader` so static raster images are always bounded
 /// to `max_texture_side` before GPU upload.
 pub fn install_bounded_image_loader(ctx: &egui::Context) {
     if !ctx.is_loader_installed(BoundedImageLoader::ID) {
