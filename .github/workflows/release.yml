@@ -378,8 +378,8 @@ jobs:
 
   publish:
     name: GitHub release
-    needs: [build, linux-packages, flatpak]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.linux-packages.result == 'success' && needs.flatpak.result == 'success' }}
+    needs: [build, linux-packages, flatpak, macos]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.linux-packages.result == 'success' && needs.flatpak.result == 'success' && needs.macos.result == 'success' }}
     runs-on: ubuntu-latest
     environment: ${{ github.repository == 'crmne/zapfast' && 'release-signing' || '' }}
     permissions:
@@ -398,6 +398,8 @@ jobs:
         if: ${{ env.ZAPFAST_UPDATE_SIGNING_KEY != '' }}
         with:
           ruby-version: '4.0'
+      - name: Require universal DMG before signing checksums
+        run: test -s "dist/zapfast-${GITHUB_REF_NAME}-macos-universal.dmg"
       - name: Sign update manifest
         if: ${{ env.ZAPFAST_UPDATE_SIGNING_KEY != '' }}
         uses: crmne/native-packages/.github/actions/sign-release@25a4214d2f203357c84b069f39de7c17c0be6253 # v0.11.0
