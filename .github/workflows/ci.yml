@@ -90,17 +90,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev libpipewire-0.3-dev clang libclang-dev cmake perl
+      # mbx has no verified Intel Mac binary. Use the pinned Cargo directly there.
+      - name: Keep Mac test builds within the runner disk budget
+        if: runner.os == 'macOS'
+        run: echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
       - uses: jdx/mr-boxington-action@v1
+        if: runner.os != 'macOS'
         with:
           cache-generation: test-v1
       # The demo feature carries the headless layout test of every screen.
       - name: Tests (default features)
-        run: mbx test --locked --all-targets
+        run: ${{ runner.os == 'macOS' && 'cargo' || 'mbx' }} test --locked --all-targets
       - name: Tests (all features)
-        run: mbx test --locked --all-targets --all-features
+        run: ${{ runner.os == 'macOS' && 'cargo' || 'mbx' }} test --locked --all-targets --all-features
       - name: Build macOS demo
         if: runner.os == 'macOS'
-        run: mbx build --locked --features demo
+        run: cargo build --locked --features demo
       - name: macOS window smoke test
         if: runner.os == 'macOS'
         timeout-minutes: 3
