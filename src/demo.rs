@@ -12700,8 +12700,6 @@ mod tests {
 
     /// Activate a named review control through real pointer events.
     fn click_review_button(app: &mut App, ctx: &egui::Context, label: &str) {
-        // Let the selected preview settle before targeting its controls.
-        render(app, ctx);
         let at = accessible_nodes(app, ctx, Vec::new())
             .into_iter()
             .find(|(text, role, _)| text == label && *role == egui::accesskit::Role::Button)
