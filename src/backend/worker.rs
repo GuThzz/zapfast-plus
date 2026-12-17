@@ -1056,6 +1056,15 @@ fn allowlisted_conflict_type(raw: Option<&str>) -> &'static str {
     }
 }
 
+fn retry_business_pair(info: &wa_events::LoggedOut) -> bool {
+    !info.on_connect
+        && info.raw.as_ref().is_some_and(|raw| {
+            raw.tag.as_ref() == "stream:error"
+                && raw.attrs().optional_string("code").as_deref() == Some("516")
+                && raw.get_optional_child("conflict").is_none()
+        })
+}
+
 /// Privacy-safe summary of a `LoggedOut` event's wire stanza (no JIDs, tokens,
 /// or free-form server text).
 fn logged_out_log_fields(info: &wa_events::LoggedOut) -> (&'static str, String, &'static str) {
@@ -1402,6 +1411,7 @@ pub async fn run(
         favorites_recovering: false,
         stickers_syncing: false,
         sync_stickers_on_connect: false,
+        business_pair_pending: false,
         first_names_recovered,
         first_names_recovering: false,
         stars_recovered,
@@ -2314,6 +2324,7 @@ struct Worker {
     stickers_syncing: bool,
     /// Set on `PairSuccess` so the very first `Connected` runs a full sticker sync.
     sync_stickers_on_connect: bool,
+    business_pair_pending: bool,
     /// Those clicked stickers downloading again; one that arrives refreshes
     /// the picker's shelves, as a picker download would.
     sticker_retried: HashSet<(ChatId, String)>,
@@ -4402,6 +4413,7 @@ impl Worker {
     }
 
     async fn stop_bot(&mut self) {
+        self.business_pair_pending = false;
         self.blocklist.invalidate();
         self.pairing_raw_lease = None;
         if let Some(task) = self.status_publish_task.take() {
@@ -5436,6 +5448,9 @@ impl Worker {
                 self.pairing_phone = None;
                 self.remember_identity(Some(pair.id.clone()), Some(pair.lid.clone()), None);
                 self.sync_stickers_on_connect = true;
+                self.business_pair_pending = self.gb.view_once_android_pairing
+                    && self.gb.view_once_pairing_profile
+                        == crate::gb::ViewOncePairingProfile::Business;
                 self.set_status(LinkStatus::Connecting);
             }
             E::PairError(pair_error) => {
@@ -5445,6 +5460,7 @@ impl Worker {
                 );
             }
             E::Connected(_) => {
+                self.business_pair_pending = false;
                 self.pairing_raw_lease = None;
                 let (pn, lid, name) = match &self.client {
                     Some(client) => (client.pn(), client.lid(), Some(client.push_name())),
@@ -5599,6 +5615,15 @@ impl Worker {
                     code,
                     conflict
                 );
+                // A fresh Business pairing can end the registration socket before
+                // login. Try its saved credentials once, never on an explicit removal.
+                if self.business_pair_pending && retry_business_pair(info) {
+                    self.stop_bot().await;
+                    self.account_session = self.account_session.wrapping_add(1);
+                    self.set_status(LinkStatus::Connecting);
+                    self.start_bot().await;
+                    return;
+                }
                 self.on_logged_out().await;
             }
             E::ConnectFailure(failure) => {
@@ -23039,6 +23064,7 @@ mod tests {
             ("stream:error", "516".to_owned(), "none")
         );
 
+        assert!(retry_business_pair(&stream_516));
         let conflict = wa_events::LoggedOut::builder()
             .on_connect(false)
             .reason(ConnectFailureReason::LoggedOut)
@@ -23067,6 +23093,7 @@ mod tests {
                     .build(),
             )
             .build();
+        assert!(!retry_business_pair(&conflict));
         assert_eq!(
             logged_out_log_fields(&untrusted),
             ("other", "none".to_owned(), "other")
@@ -25863,6 +25890,7 @@ mod receipt_tests {
             favorites_recovering: false,
             stickers_syncing: false,
             sync_stickers_on_connect: false,
+            business_pair_pending: false,
             first_names_recovered: true,
             first_names_recovering: false,
             stars_recovered: true,
