@@ -9677,7 +9677,7 @@ impl Worker {
                     let Some(target) = dialog.save_file() else {
                         return;
                     };
-                    let event = match std::fs::copy(&source, &target) {
+                    let event = match crate::archive::once::save(&source, &target) {
                         Ok(_) => Event::Info(format!(
                             "Saved {}",
                             target.file_name().map_or_else(
@@ -13052,6 +13052,8 @@ impl Worker {
             (Some(jid), Some(row)) if jid.is_group() => Self::jid_of(&row.sender),
             _ => None,
         };
+        let private = is_view_once_message(&message)
+            || row.as_ref().is_some_and(|m| m.content.is_view_once_media());
         let mut fresh_base = base;
         let mut refreshed = move |direct: String| -> Option<Box<dyn Downloadable>> {
             if let Some(media) = fresh_base.image_message.as_option_mut() {
@@ -13119,6 +13121,28 @@ impl Worker {
             let path = named
                 .unwrap_or_else(|| media_path(&dir, &chat, &cache_id, &mime, file_name.as_deref()));
             let result = with_attachment_deadline(deadline, async {
+                if private {
+                    use crate::archive::once;
+                    let max = limit.min(once::LIMIT);
+                    let limits = whatsapp_rust::download::DownloadLimits::new(max + 64, max);
+                    let bytes = client
+                        .download(&*downloadable, limits)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if cancel.load(Ordering::Acquire) {
+                        return Err(DOWNLOAD_CANCELLED.to_owned());
+                    }
+                    let protected = cache.join(format!(
+                        ".zf-once-{}",
+                        cache_path.file_name().unwrap().to_string_lossy()
+                    ));
+                    return tokio::task::spawn_blocking(move || {
+                        once::store(&protected, &bytes).map_err(|e| e.to_string())?;
+                        Ok(protected)
+                    })
+                    .await
+                    .map_err(|e| e.to_string())?;
+                }
                 match fetch_attachment_cancellable(
                     &client,
                     &*downloadable,

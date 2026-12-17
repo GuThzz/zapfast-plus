@@ -20,6 +20,7 @@ pub mod cleanup;
 pub use calls::CALL_LOG_LIMIT;
 mod drafts;
 mod encryption;
+pub(crate) mod once;
 pub use encryption::{archive_key_identity, copy_archive_key, forget_archive_key};
 mod favorites;
 pub use favorites::Favorite;
