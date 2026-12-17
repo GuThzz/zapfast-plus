@@ -77,7 +77,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # A cold Windows build passed both suites in 59 minutes, then timed out
     # saving mbx's cache. Leave enough time for that cache to reach later runs.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 90 || 60 }}
+    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 60 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -93,7 +93,9 @@ jobs:
       # mbx has no verified Intel Mac binary. Use the pinned Cargo directly there.
       - name: Keep Mac test builds within the runner disk budget
         if: runner.os == 'macOS'
-        run: echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
+        run: |
+          echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
+          echo "LIBWEBP_SYS_STATIC=1" >> "$GITHUB_ENV"
       - uses: jdx/mr-boxington-action@v1
         if: runner.os != 'macOS'
         with:

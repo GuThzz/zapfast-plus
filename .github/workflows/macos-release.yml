@@ -24,6 +24,7 @@ permissions:
   attestations: write
 
 env:
+  LIBWEBP_SYS_STATIC: "1"
   CARGO_TERM_COLOR: always
   ZAPFAST_GIPHY_KEY: ${{ secrets.ZAPFAST_GIPHY_KEY || secrets.FASTSAPP_GIPHY_KEY }}
 
