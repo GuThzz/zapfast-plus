@@ -1582,6 +1582,8 @@ pub async fn run(
     worker.stop_bot().await;
 }
 
+type HistoryChange = (ChatId, usize, Option<bool>);
+
 impl Worker {
     /// Handles `first` and the events already waiting behind it, up to
     /// `EVENT_BATCH` or `EVENT_BATCH_TIME`, with their archive writes
@@ -1819,12 +1821,13 @@ impl DownloadManager {
         if let Some(pos) = self.queue.iter().position(|existing| {
             (&existing.chat, &existing.id, existing.card) == (&key.0, &key.1, key.2)
         }) {
-            if item.manual && !self.queue[pos].manual {
-                if let Some(mut existing) = self.queue.remove(pos) {
-                    existing.manual = true;
-                    self.queue.push_front(existing);
-                    return true;
-                }
+            if item.manual
+                && !self.queue[pos].manual
+                && let Some(mut existing) = self.queue.remove(pos)
+            {
+                existing.manual = true;
+                self.queue.push_front(existing);
+                return true;
             }
             return false;
         }
@@ -7943,7 +7946,7 @@ impl Worker {
         &mut self,
         parsed: ParsedHistory,
         metadata: bool,
-    ) -> (Vec<(ChatId, usize, Option<bool>)>, Vec<(ChatId, String)>) {
+    ) -> (Vec<HistoryChange>, Vec<(ChatId, String)>) {
         // Chats whose listed pictures, documents or links changed, told
         // once each rather than once per imported message.
         let mut media_changed_in: HashSet<ChatId> = HashSet::new();
@@ -17324,7 +17327,9 @@ fn decode_audio_bytes_to_mono_48k(bytes: &[u8]) -> Result<Vec<f32>, String> {
     }
     let samples: Vec<f32> = output
         .stdout
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|chunk| {
             let v = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
             if v.is_finite() { v } else { 0.0 }
@@ -23100,6 +23105,7 @@ mod tests {
                     .build(),
             )
             .build();
+        assert!(!retry_business_pair(&conflict));
         assert_eq!(
             logged_out_log_fields(&conflict),
             ("stream:error", "none".to_owned(), "device_removed")
@@ -23117,7 +23123,6 @@ mod tests {
                     .build(),
             )
             .build();
-        assert!(!retry_business_pair(&conflict));
         assert_eq!(
             logged_out_log_fields(&untrusted),
             ("other", "none".to_owned(), "other")
@@ -23402,8 +23407,10 @@ mod tests {
         ));
 
         // Flip preserve_view_once on via SetGbConfig.
-        let mut cfg = crate::gb::GbWorkerConfig::default();
-        cfg.preserve_view_once = true;
+        let cfg = crate::gb::GbWorkerConfig {
+            preserve_view_once: true,
+            ..Default::default()
+        };
         worker.handle_command(Command::SetGbConfig(cfg)).await;
 
         let upgraded = worker
@@ -33634,8 +33641,10 @@ mod ghost_mode_tests {
         let (mut worker, _events, _inbox, _wa) = receipt_tests::worker();
         assert!(!worker.call_intercept_rules.read().unwrap().suppress_all);
 
-        let mut cfg = crate::gb::GbWorkerConfig::default();
-        cfg.hide_second_tick = true;
+        let mut cfg = crate::gb::GbWorkerConfig {
+            hide_second_tick: true,
+            ..Default::default()
+        };
         worker
             .handle_command(Command::SetGbConfig(cfg.clone()))
             .await;
@@ -33672,19 +33681,22 @@ mod ghost_mode_tests {
         const CHAT: &str = "5511999990001@s.whatsapp.net";
         for (name, cfg) in [
             ("ghost_mode", {
-                let mut c = crate::gb::GbWorkerConfig::default();
-                c.ghost_mode = true;
-                c
+                crate::gb::GbWorkerConfig {
+                    ghost_mode: true,
+                    ..Default::default()
+                }
             }),
             ("hide_second_tick", {
-                let mut c = crate::gb::GbWorkerConfig::default();
-                c.hide_second_tick = true;
-                c
+                crate::gb::GbWorkerConfig {
+                    hide_second_tick: true,
+                    ..Default::default()
+                }
             }),
             ("read_receipts_on_reply", {
-                let mut c = crate::gb::GbWorkerConfig::default();
-                c.read_receipts_on_reply = true;
-                c
+                crate::gb::GbWorkerConfig {
+                    read_receipts_on_reply: true,
+                    ..Default::default()
+                }
             }),
         ] {
             let (mut worker, _events, _inbox, _wa) = receipt_tests::worker();
@@ -33748,8 +33760,10 @@ mod ghost_mode_tests {
         // while `set_available()` is still in flight.
         worker.online_wanted = false;
         worker.online_changed = Instant::now();
-        let mut cfg = crate::gb::GbWorkerConfig::default();
-        cfg.ghost_mode = true;
+        let cfg = crate::gb::GbWorkerConfig {
+            ghost_mode: true,
+            ..Default::default()
+        };
         worker.handle_command(Command::SetGbConfig(cfg)).await;
         assert!(
             worker.presence_refresh_pending,
